@@ -1,7 +1,7 @@
 <html>
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=us-ascii">
-<title>Amazon Fire TV (Matchstick) - Matchstick 1.5.1</title>
+<title>Amazon Fire TV (Matchstick) - Matchstick 1.8.0</title>
 <style>
 body { font-family: -apple-system, Helvetica, Arial, sans-serif; font-size: 13px; line-height: 1.45; margin: 16px 20px; color: #222; max-width: 980px; }
 h1 { font-size: 22px; margin: 0 0 6px; }
@@ -20,8 +20,8 @@ hr { border: 0; border-top: 1px solid #ddd; margin: 18px 0; }
 </style>
 </head>
 <body>
-<h1 id="matchstick-15-installer-manual">Matchstick 1.5 Installer Manual</h1>
-<p>Matchstick gives Savant IP control of Amazon Fire TV devices: navigation, apps, power, Live TV, and, with the Keyboard profile, the Savant Pro app's text entry and pairing.</p>
+<h1 id="matchstick-16-installer-manual">Matchstick 1.6 Installer Manual</h1>
+<p>Matchstick gives Savant IP control of Amazon Fire TV devices: navigation, apps, power, Live TV, and, with the Keyboard profile, the Savant Pro app's text entry and pairing. Since 1.6 it also controls Sony TVs with Android TV (section 14).</p>
 <pre>Savant (profile)  --TCP 2360--&gt;  Matchstick on the Savant host  --ADB 5555--&gt;  Fire TV</pre>
 <p>A Fire TV's only network control method is ADB (Android Debug Bridge), which Savant can't speak. Matchstick is a small service on the Savant host that speaks ADB to each Fire TV, and the Matchstick profile in Blueprint talks to that service over plain TCP. One service serves every Fire TV in the home.</p>
 <h2 id="contents">Contents</h2>
@@ -39,6 +39,7 @@ hr { border: 0; border-top: 1px solid #ddd; margin: 18px 0; }
 <li><a href="#11-troubleshooting">Troubleshooting</a></li>
 <li><a href="#12-upgrade-and-uninstall">Upgrade and uninstall</a></li>
 <li><a href="#13-security">Security</a></li>
+<li><a href="#14-sony-tvs-android-tv">Sony TVs (Android TV)</a></li>
 </ol>
 <hr>
 <h2 id="1-before-you-start">1. Before you start</h2>
@@ -73,7 +74,7 @@ hr { border: 0; border-top: 1px solid #ddd; margin: 18px 0; }
 <p>This installs to <code>~/matchstick</code>. To use another folder: <code>bash install.sh ~/some-folder</code>.</p></li>
 <li>Enter the Savant user's password when asked. It's needed once, to install the service and to add the <code>firetvctl</code> shortcut in <code>/usr/local/bin</code>.</li>
 </ol>
-<p>The installer finishes with <code>Matchstick 1.5.1 installed and running on port 2360</code>.</p>
+<p>The installer finishes with <code>Matchstick 1.6.0 installed and running on port 2360</code>.</p>
 <p><b>What it installs:</b></p>
 <ul>
 <li><code>~/matchstick/</code>: the bridge, config, logs, adb, the key helper and <code>firetvctl</code>.</li>
@@ -102,6 +103,7 @@ hr { border: 0; border-top: 1px solid #ddd; margin: 18px 0; }
 <tr><td>Remote buttons</td><td>Full standard media remote</td><td>Apple TV style remote; extra buttons as custom actions</td></tr>
 </table>
 <p>Pick <b>Keyboard</b> when clients will search and type in apps. Pick the standard profile for the fullest standard remote.</p>
+<p>For a Sony TV with Android TV, use <b>Sony Android TV (Matchstick)</b>, <code>sony_android tv (matchstick).xml</code> (section 14).</p>
 <h2 id="6-set-up-in-blueprint">6. Set up in Blueprint</h2>
 <ol>
 <li><p><b>Import the profile</b> into Blueprint's library from <code>profile/blueprint-import/</code>. Each profile there sits with its two companions, all with the same name:</p>
@@ -158,6 +160,7 @@ hr { border: 0; border-top: 1px solid #ddd; margin: 18px 0; }
 <tr><th>Action</th><th>Does</th></tr>
 <tr><td>PowerToggle, PlayOnly, PauseOnly</td><td>Discrete power/play/pause</td></tr>
 <tr><td>VolumeUp, VolumeDown, MuteToggle</td><td>Sent to the TV/AVR over HDMI-CEC (normally route volume to the AVR/TV in Savant)</td></tr>
+<tr><td>AudioStereo, AudioSurround</td><td>HDMI audio: 2-channel PCM only, or Best Available (Dolby when the AVR takes it). See <b>HDMI audio mode</b> below</td></tr>
 <tr><td>Search</td><td>Opens Fire TV search</td></tr>
 <tr><td>LiveTV</td><td>Opens the Live TV channel guide</td></tr>
 <tr><td>Enter</td><td>Submits typed text; on the search screen opens the results</td></tr>
@@ -177,10 +180,12 @@ hr { border: 0; border-top: 1px solid #ddd; margin: 18px 0; }
 <tr><td>APP_NAME, APP_PACKAGE</td><td>The app in front, e.g. Netflix / com.netflix.ninja</td></tr>
 <tr><td>PLAYBACK</td><td>PLAYING, PAUSED or STOPPED</td></tr>
 <tr><td>MODEL, FIREOS</td><td>Fire TV model code and Fire OS version</td></tr>
+<tr><td>AUDIO</td><td>STEREO (2-channel PCM) or SURROUND (Best Available), read on connect and after each Audio action</td></tr>
 <tr><td>LAST_ERROR</td><td>Blank, or what went wrong and what to do</td></tr>
 <tr><td>BRIDGE_VERSION</td><td>Matchstick version</td></tr>
 <tr><td>KeyboardFocused, PairingState, PairingError, Discovered, AvailableApps</td><td>Keyboard profile only: the Apple TV service states the Pro app uses</td></tr>
 </table>
+<p><b>HDMI audio mode.</b> AudioStereo and AudioSurround set the Fire TV's own Surround Sound setting (Settings &#8594; Display &amp; Sounds &#8594; Audio), the same as choosing Stereo or Best Available there; the menu shows the change. Stereo sends 2-channel PCM only (16-bit, 48 kHz), which an audio matrix or an AVR's other zones can pass on. Surround lets the Fire TV send Dolby Digital Plus or Atmos when the AVR takes it. The Fire TV applies the change within a second. Typical use: AudioStereo in the scene that sends the Fire TV through the Savant audio system, and AudioSurround in the scene that plays it in the theatre or living room alone.</p>
 <p>Known limits: on Fire OS 6, Fire TV Settings reports APP_NAME as Home. On Fire OS 8, Search opens the search tab by moving to it (about 4 seconds); the Pro app keyboard pops up however search was opened, the Fire TV remote included. Status refreshes every 5 seconds and about 1 second after each command.</p>
 <p><b>What working feedback looks like.</b> Savant's State Values window, filtered on the component name, shows every state Matchstick reports. A healthy Fire TV reads <code>ONLINE 1</code>, <code>ADB CONNECTED</code> and a blank <code>LAST_ERROR</code>, with the app in front in <code>APP_NAME</code> and <code>APP_PACKAGE</code>. Use these for feedback on buttons and custom screens, and as conditions in workflows (for example, only send a command when <code>ONLINE</code> is 1, or start a lighting scene when <code>APP_NAME</code> is Netflix).</p>
 <p>Standard profile: the Fire TV's states, plus Savant's volume and mute states for the zone.</p>
@@ -269,6 +274,34 @@ hr { border: 0; border-top: 1px solid #ddd; margin: 18px 0; }
 <li>Matchstick only accepts its fixed list of commands, and only for private (LAN) addresses.</li>
 <li>Lock it down further with <code>allowed_devices</code> and <code>allowed_clients</code> (section 10).</li>
 <li>Approving pairing on a Fire TV trusts this host's ADB key (stored in the Savant user's <code>~/.android</code>). Keep the host secure, and don't approve pairing prompts you didn't start.</li>
+</ul>
+<h2 id="14-sony-tvs-android-tv">14. Sony TVs (Android TV)</h2>
+<p>Matchstick 1.6 controls Sony Bravia TVs with Android TV (2015 and later) as a display: its inputs, power, volume, the antenna tuner with channel entry and channel feedback, and its own apps. Other Android TV devices (NVIDIA Shield, Google TV) get the same apps, search and keys through the Fire TV profiles; the Sony-only parts (inputs, power from standby, volume level, channels) need a Sony.</p>
+<p><b>On the TV:</b></p>
+<ol>
+<li><b>Settings &#8594; Network &#8594; Home network &#8594; IP control &#8594; Simple IP control: On.</b> Matchstick uses it for power (it wakes the TV from standby), inputs, and volume and mute levels.</li>
+<li><b>Settings &#8594; Network &#8594; Remote start: On</b>, so the TV can be woken over the network.</li>
+<li><b>Settings &#8594; About &#8594; Build</b>: select it 7 times, then <b>Developer options &#8594; USB debugging: On</b>.</li>
+<li>Reserve its IP address in the router, then pair it like a Fire TV: <code>firetvctl pair &lt;tv-ip&gt;</code> (section 4). Tick <b>Always allow</b> on the TV.</li>
+</ol>
+<p><b>In Blueprint:</b> import <code>sony_android tv (matchstick).xml</code> (with its <code>.htm</code> and <code>.icns</code>) and add it as the room's display. Set its IP address to the Savant host, port 2360, and the <b>TV IP Address</b> state variable to the TV. Wire sources to its HDMI inputs as usual. The TV's own apps are its internal <b>Android TV</b> source (a media server service); the antenna is its TV source on <b>CABLE/ANTENNA</b>.</p>
+<p><b>What it does:</b></p>
+<table>
+<tr><td>Power</td><td>PowerOn, PowerOff, PowerToggle through Simple IP Control; POWER follows the TV</td></tr>
+<tr><td>Inputs</td><td>SelectInputHDMI1-4, Video1-2, Component, Antenna; INPUT shows the one on screen</td></tr>
+<tr><td>Volume</td><td>Up/down, SetVolume (0-100), MuteOn/MuteOff; VOLUME and MUTE follow the TV</td></tr>
+<tr><td>Channels</td><td>Digits, <b>Dash</b> (the subchannel dot: 13 Dash 1 is 13.1), Enter, channel up/down, last channel, Guide; favourites through ChannelAnalogSelect (13.1)</td></tr>
+<tr><td>Channel feedback</td><td>CHANNEL (13.1), CHANNEL_NAME (KTRK-HD) and, when the TV gives it, PROGRAM, within about a second of any change, whichever remote made it. Blank while the TV is on HDMI or an app (INPUT not TV), and APP_NAME is blank on HDMI and other external inputs; right after Matchstick starts it may read as blank until the first change</td></tr>
+<tr><td>Apps</td><td>Launch by name (the shortcuts open the Google TV versions, such as YouTube and Prime Video), APP_NAME and APP_PACKAGE</td></tr>
+<tr><td>Search</td><td>Search opens Google's search with its keyboard; TypeText types into it; SendText from Home goes straight to the results</td></tr>
+</table>
+<p>Channel entry sends the digits, the dot and Enter together, so the TV tunes at once (about a second) instead of waiting for more digits. The Savant keypad shows <b>Dash</b> and <b>Enter</b> in the Android TV service as well as the TV service.</p>
+<p><b>Bridge commands</b> (for testing with <code>firetvctl test</code>): <code>CHANNEL &lt;ip&gt; 13.1</code>, <code>INPUT &lt;ip&gt; hdmi1</code> (hdmi1-hdmi4, video1, video2, component, tv), <code>SETVOLUME &lt;ip&gt; 20</code>, <code>MUTEON</code>, <code>MUTEOFF</code>, <code>CHUP</code>, <code>CHDOWN</code>, <code>GUIDE</code>, <code>NUM0</code>-<code>NUM9</code>, <code>DASH</code>, <code>NUMBERENTER</code>.</p>
+<p><b>If something doesn't work:</b></p>
+<ul>
+<li>POWER, VOLUME, MUTE and INPUT stay blank: Simple IP Control is off. The log says "Sony Simple IP Control isn't answering on port 20060".</li>
+<li>PowerOn doesn't wake the TV from standby: turn on <b>Remote start</b>.</li>
+<li>CHANNEL doesn't change: it's only reported while Live TV is on screen.</li>
 </ul>
 </body>
 </html>

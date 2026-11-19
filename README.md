@@ -1,8 +1,10 @@
-# Matchstick 1.5: Fire TV control for Savant
+# Matchstick 1.6: Fire TV and Sony TV control for Savant
 
 IP control of Amazon Fire TV devices from Savant: navigation, apps, power, Live TV and, with the
 Keyboard profile, the Savant Pro app's text entry and pairing. A small service on the Savant host
 speaks ADB to each Fire TV; the Blueprint profile talks to it over TCP.
+Since 1.6 it also controls Sony TVs with Android TV: inputs, power, volume, channels with channel
+feedback, apps and search (manual section 14).
 
 ```
 Savant (profile)  --TCP 2360-->  Matchstick on the Savant host  --ADB 5555-->  Fire TV

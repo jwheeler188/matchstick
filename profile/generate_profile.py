@@ -5,6 +5,7 @@ Generates the Savant Blueprint component profile for Matchstick, the Fire TV bri
     python3 generate_profile.py      -> writes blueprint-import/, the folder to import from in Blueprint:
                                         "amazon_fire tv (matchstick).xml"
                                         "amazon_fire tv (matchstick keyboard).xml" (Pro app text entry)
+                                        "sony_android tv (matchstick).xml" (Sony TVs with Android TV)
                                         <same names>.htm (Documentation tab, built from docs/MANUAL.md)
                                         (<same names>.icns, the icons, are kept as they are)
 
@@ -31,6 +32,14 @@ Structure follows Savant's own Roku IP profile (Media_server):
   - everything else in <custom_component_actions>
 TCP framing, status parsers, the user-editable IP state variable and
 execute_on_schedule come from the Unique Weather Bridge profile.
+
+The Sony TV profile is a display (device class HD_monitor), shaped like Savant's own Sony
+XBR profiles: HDMI and other inputs selected by SelectInput* actions, the antenna as a TV
+source (channels, digits, Dash for the subchannel dot, favourites through
+ChannelAnalogSelect), volume control, and the TV's Android apps as an internal media server
+source. Everything goes through the Matchstick bridge, which uses ADB plus the TV's Simple IP
+Control (power from standby, inputs, volume and mute levels). Its icon is drawn by
+make_tv_icon.swift.
 """
 import base64
 import html as htmllib
@@ -95,6 +104,8 @@ CUSTOM_ACTIONS = [
     ("VolumeUp", "VOLUP", "Sent to the TV/AVR over HDMI-CEC"),
     ("VolumeDown", "VOLDOWN", "Sent to the TV/AVR over HDMI-CEC"),
     ("MuteToggle", "MUTE", "Sent to the TV/AVR over HDMI-CEC"),
+    ("AudioStereo", "AUDIO|stereo", "HDMI audio 2-channel PCM only, for an audio matrix or an AVR's other zones"),
+    ("AudioSurround", "AUDIO|surround", "HDMI audio Best Available: Dolby when the AVR takes it"),
     ("Search", "SEARCH", ""),
     ("LiveTV", "LIVETV", "Live TV channel guide (bridge config live_tv). A quick double Home does the same"),
     ("Enter", "ENTER", "Submit typed text (send after TypeText); on the search screen opens the results"),
@@ -113,6 +124,7 @@ STATES = [
     ("PLAYBACK", "string", "", "PLAYING, PAUSED or STOPPED"),
     ("MODEL", "string", "", "Fire TV model code"),
     ("FIREOS", "string", "", "Fire OS version"),
+    ("AUDIO", "string", "", "HDMI audio: STEREO (2-channel PCM) or SURROUND"),
     ("LAST_ERROR", "string", "", "Blank when healthy; otherwise what to fix"),
     ("BRIDGE_VERSION", "string", "", "Bridge software version"),
 ]
@@ -187,16 +199,16 @@ def a(s):
     return escape(s, {'"': "&quot;"})
 
 
-def ip_params(extra=""):
+def ip_params(extra="", ipvar=IPVAR):
     """IP from the state variable, optional literal/argument parts, then CRLF."""
     return f"""
                         <parameter_list>
-                            <parameter parameter_data_type="character" state_variable="{IPVAR}"></parameter>{extra}
+                            <parameter parameter_data_type="character" state_variable="{a(ipvar)}"></parameter>{extra}
                             <parameter parameter_data_type="character">{CRLF}</parameter>
                         </parameter_list>"""
 
 
-def action(name, cmd, note="", arg=None, schedules=()):
+def action(name, cmd, note="", arg=None, schedules=(), ipvar=IPVAR):
     arg_xml, extra = "", ""
     if "@" in cmd:                      # state variable argument, e.g. HOME@Var -> "HOME <ip> <Var>"
         cmd, var = cmd.split("@", 1)
@@ -216,7 +228,7 @@ def action(name, cmd, note="", arg=None, schedules=()):
             <action name="{name}">{comment}{arg_xml}
                 <command_interface interface="ip">
                     <command response_required="no">
-                        <command_string type="character">{cmd} </command_string>{ip_params(extra)}
+                        <command_string type="character">{cmd} </command_string>{ip_params(extra, ipvar)}
                     </command>
                 </command_interface>{sched}
             </action>"""
@@ -269,6 +281,12 @@ def build(v):
         Full manual: the Documentation tab.
 
         ====================== Change Log ==================
+        Version: 1.8 Change: PowerOn and PowerOff are universal actions (as in Savant's Apple TV and DirecTV
+                     profiles), so switching one zone away no longer puts a Fire TV to sleep under
+                     another zone still watching it. Needs Matchstick bridge 1.8.0.
+        Version: 1.7 Change: AudioStereo and AudioSurround actions and the AUDIO state (HDMI audio 2-channel
+                     PCM or Dolby). Needs Matchstick bridge 1.7.0.
+        Version: 1.6 Change: For Matchstick bridge 1.6.0 (which adds Android TV and Sony TVs); actions unchanged.
         Version: 1.5 Change: Manual on the Documentation tab (import with the .htm and .icns beside the .xml),
                      clearer notes. Works with Matchstick bridge 1.4.1 and later.
         Version: 1.4 Change: Keyboard version (Pro app text entry and pairing), LiveTV action, Double Home Action,
@@ -322,16 +340,19 @@ def build(v):
                 </data>
             </status_message>""" for n, t, _, _ in states_list)
 
-    res = [action(*r) for r in v["res"]]
+    # PowerOn/PowerOff are universal actions, as in Savant's own Apple TV and DirecTV profiles.
+    # Savant skips a universal PowerOff while another zone still uses the source; as resource
+    # actions they were sent anyway, so switching one room away put the Fire TV to sleep under
+    # another room watching it.
+    power = [action(*r) for r in v["res"] if r[0] in ("PowerOn", "PowerOff")]
+    res = [action(*r) for r in v["res"] if r[0] not in ("PowerOn", "PowerOff")]
     cus = [action(n, c, note) for n, c, note in v["custom"]]
     if not any(r[0] == "LaunchApp" for r in v["res"]):
         cus.append(action("LaunchApp", "LAUNCH", "Open an app by alias or package name",
                           arg=("App", f"Alias ({app_list}) or package name, e.g. com.netflix.ninja")))
     cus.append(action("TypeText", "TEXT", "Type into the focused text box (e.g. a search field)",
                       arg=("Text", "Text to type")))
-    for alias, pkg in sorted(BUILTIN_APPS.items()):
-        nice = FRIENDLY.get(pkg, alias).replace("+", "Plus").replace(" ", "")
-        cus.append(action(nice, f"LAUNCH|{alias}", f"Open {FRIENDLY.get(pkg, alias)}"))
+    cus += app_actions()
     cus.append(action("Connect", "POLL", "Runs at startup and every 10 s: subscribes to status, keeps the link alive",
                       schedules=(0, 10000)))
 
@@ -342,6 +363,8 @@ def build(v):
         implementation,
         "        <status_messages>" + status,
         "        </status_messages>",
+        "        <universal_component_actions>" + "".join(power),
+        "        </universal_component_actions>",
         f'        <resource_component_actions resource_type="{resource}">' + "".join(res),
         "        </resource_component_actions>",
         "        <custom_component_actions>" + "".join(cus),
@@ -355,6 +378,238 @@ def build(v):
     out.write_text(xml, encoding="utf-8")
     print(f"wrote {out.name}: {len(res)} service actions, {len(cus)} custom actions, {len(states_list)} states")
     docs_html(v, out.with_suffix(".htm").name)
+
+
+def app_actions(ipvar=IPVAR):
+    """One custom action per built-in app alias (LAUNCH opens whichever version is installed)."""
+    out = []
+    for alias, pkg in sorted(BUILTIN_APPS.items()):
+        label = FRIENDLY.get(pkg[0] if isinstance(pkg, list) else pkg, alias)
+        out.append(action(label.replace("+", "Plus").replace(" ", ""), f"LAUNCH|{alias}", f"Open {label}",
+                          ipvar=ipvar))
+    return out
+
+
+# ---- Sony TV profile ----------------------------------------------------------------------
+TV_MANUFACTURER = "Sony"
+TV_MODEL = "Android TV (Matchstick)"
+TV_LC = "HD_monitor"
+TV_IPVAR = "TV IP Address"
+TV_ANDROID = "Android TV"
+TV_OUTPUTS = ("DIGITAL AUDIO OUT(OPTICAL)", "AUDIO OUT")
+# Inputs: (name on component, media, select action, bridge INPUT name)
+_HDMI = '<combined_media><audio_media type="hdmi_audio"/><video_media type="hdmi"/></combined_media>'
+TV_INPUTS = [(f"HDMI IN {n}", _HDMI, f"SelectInputHDMI{n}", f"hdmi{n}") for n in range(1, 5)] + [
+    ("VIDEO IN 1", '<audio_media type="rca_stereo"/><video_media type="composite"/>', "SelectInputVideo1", "video1"),
+    ("VIDEO IN 2", '<audio_media type="rca_stereo"/><video_media type="composite"/>', "SelectInputVideo2", "video2"),
+    ("COMPONENT IN", '<audio_media type="rca_stereo"/><video_media type="component_coaxial"/>',
+     "SelectInputComponent", "component"),
+]
+TV_SINKS = ("AV_MONITOR_SINK", "AV_AMPLIFIER_FUNCTION", "AV_VOLUMECONTROL_FUNCTION", "AV_STEREOSPEAKERS_SINK")
+NUMBER_ACTIONS = [(f"Number{w}", f"NUM{d}", "") for d, w in enumerate(
+    ("Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"))]
+DASH_ACTION = ("Dash", "DASH", "The subchannel dot: 13 Dash 1 is 13.1")
+ENTER_NOTE = "Tune the digits entered now (otherwise the TV waits about 3 s)"
+TV_SOURCE_ACTIONS = [
+    ("ChannelAnalogSelect", "CHANNEL", "Tune a channel (favourites): digits, dot and Enter at once",
+     ("ChannelNumber", "Channel to tune, e.g. 13.1 (or 13-1, or 7)")),
+    ("ChannelAnalogUp", "CHUP", ""),
+    ("ChannelAnalogDown", "CHDOWN", ""),
+    ("LastChannel", "LASTCHANNEL", ""),
+] + NUMBER_ACTIONS + [
+    DASH_ACTION,
+    ("Enter", "NUMBERENTER", ENTER_NOTE),
+    ("NumberEnter", "NUMBERENTER", ENTER_NOTE),
+    ("Guide", "GUIDE", ""),
+    ("Info", "INFO", "Channel banner"),
+    ("Select", "SELECT", ""),
+    ("OSDCursorUp", "UP", ""),
+    ("OSDCursorDown", "DOWN", ""),
+    ("OSDCursorLeft", "LEFT", ""),
+    ("OSDCursorRight", "RIGHT", ""),
+    ("Menu", "MENU", ""),
+    ("Exit", "BACK", "Back"),
+]
+TV_VOLUME_ACTIONS = [
+    ("IncreaseVolume", "VOLUP", ""),
+    ("DecreaseVolume", "VOLDOWN", ""),
+    ("SetVolume", "SETVOLUME", "Volume level (Sony Simple IP Control)", ("VolumeValue", "0-100")),
+    ("MuteOn", "MUTEON", "Sony Simple IP Control"),
+    ("MuteOff", "MUTEOFF", "Sony Simple IP Control"),
+]
+# The TV's apps: the standard buttons, plus the keypad so the app's Dash and Enter keys show here too
+TV_MEDIA_ACTIONS = [r for r in RESOURCE_ACTIONS if r[0] not in ("PowerOn", "PowerOff")] + NUMBER_ACTIONS + [
+    DASH_ACTION, ("NumberEnter", "NUMBERENTER", ENTER_NOTE)]
+TV_CUSTOM_ACTIONS = [(name, f"INPUT|{inp}", "") for _, _, name, inp in TV_INPUTS] + [
+    ("SelectInputAntenna", "INPUT|tv", "The TV's tuner (Live TV)"),
+    ("PowerToggle", "POWERTOGGLE", ""),
+    ("PlayOnly", "PLAY", "Discrete play (most apps honour it)"),
+    ("PauseOnly", "PAUSE", "Discrete pause (most apps honour it)"),
+    ("MuteToggle", "MUTE", ""),
+    ("AudioStereo", "AUDIO|stereo", "HDMI audio 2-channel PCM only"),
+    ("AudioSurround", "AUDIO|surround", "HDMI audio: Dolby when the AVR takes it"),
+    ("Search", "SEARCH", "Google search with its keyboard"),
+    ("LiveTV", "LIVETV", "The TV's tuner (Live TV)"),
+    ("ClosedCaption", "CAPTIONS", ""),
+    ("Back", "BACK", ""),
+    ("TypeEnter", "ENTER", "Submit typed text (send after TypeText)"),
+    ("ClearText", "CLEARTEXT", "Empty the text box"),
+    ("HomeLongPress", "HOLD|HOME", "Long-press Home"),
+    ("Refresh", "POLL", "Refresh status now"),
+    ("RequestAllStates", "STATUS", "Resend every status value"),
+]
+# name, type, initial, note, Savant state binding (blank: the name)
+TV_STATES = [
+    ("ONLINE", "integer", "0", "1 = TV reachable by ADB", ""),
+    ("ADB", "string", "", "CONNECTED, UNAUTHORIZED (approve on TV) or OFFLINE", ""),
+    ("POWER", "string", "OFF", "ON or OFF", "CurrentPowerStatus"),
+    ("VOLUME", "integer", "0", "TV volume 0-100 (Sony Simple IP Control)", "CurrentVolume"),
+    ("MUTE", "string", "OFF", "ON or OFF (Sony Simple IP Control)", "CurrentMuteStatus"),
+    ("INPUT", "string", "", "TV, HDMI 1-4, Video 1-2, Component (Sony Simple IP Control)", ""),
+    ("APP_NAME", "string", "", "Friendly name of the app on screen (Netflix, Live TV, Home ...)", ""),
+    ("APP_PACKAGE", "string", "", "Android package of the app on screen", ""),
+    ("PLAYBACK", "string", "", "PLAYING, PAUSED or STOPPED", ""),
+    ("CHANNEL", "string", "", "Live TV channel, e.g. 13.1", ""),
+    ("CHANNEL_NAME", "string", "", "Live TV station, e.g. KTRK-HD", ""),
+    ("PROGRAM", "string", "", "Live TV programme, when the TV gives it", ""),
+    ("MODEL", "string", "", "TV model", ""),
+    ("PLATFORM", "string", "", "Android TV", ""),
+    ("FIREOS", "string", "", "Android version", ""),
+    ("AUDIO", "string", "", "HDMI audio: STEREO (2-channel PCM) or SURROUND", ""),
+    ("KeyboardFocused", "boolean", "false", "true while a text box is on screen", ""),
+    ("LAST_ERROR", "string", "", "Blank when healthy; otherwise what to fix", ""),
+    ("BRIDGE_VERSION", "string", "", "Bridge software version", ""),
+]
+
+
+def build_tv():
+    def act(name, cmd, note="", arg=None, **k):
+        return action(name, cmd, note, arg, ipvar=TV_IPVAR, **k)
+
+    def group(rows):
+        return "".join(act(*r) for r in rows)
+
+    app_list = ", ".join(sorted(BUILTIN_APPS))
+    sinks = "".join(f'\n            <resource resource_type="{r}"/>' for r in TV_SINKS)
+    inputs = "".join(f"""
+        <input name_on_component="{n}">
+            {media}{sinks}
+        </input>""" for n, media, _, _ in TV_INPUTS)
+    outputs = "".join(f'\n            <output name_on_component="{o}"/>' for o in TV_OUTPUTS)
+    impl = "".join(f"""
+        <implementation>
+            <input name_on_component="{n}">
+                <action_to_select name="{sel}"/>
+            </input>{outputs}
+        </implementation>""" for n, _, sel, _ in TV_INPUTS + [("CABLE/ANTENNA", "", "SelectInputAntenna", "")])
+    impl += f"""
+        <implementation>{outputs}
+            <internal name_on_component="{TV_ANDROID}">
+                <action_to_select name="Home"/>
+            </internal>
+        </implementation>"""
+    states = "".join(
+        (f'\n        <volume_state_variable name="{b}" min_value="0" max_value="100" granularity="1" '
+         f'state_center_binding="{b}" state_center_type="string" owning_logical_component="{TV_LC}" '
+         f'note="{a(note)}">{init}</volume_state_variable>') if n == "VOLUME" else
+        (f'\n        <state_variable name="{b or n}" state_center_binding="{b or n}" state_center_type="{t}" '
+         f'owning_logical_component="{TV_LC}" note="{a(note)}">{init}</state_variable>')
+        for n, t, init, note, b in TV_STATES)
+    status = "".join(f"""
+            <status_message name="{n}">
+                <constant type="character">{n}=</constant>
+                <data type="character" terminator="0D" terminator_type="hex">
+                    <update state="{b or n}" type="{t}"></update>
+                </data>
+            </status_message>""" for n, t, _, _, b in TV_STATES)
+    custom = group(TV_CUSTOM_ACTIONS) + "".join([
+        act("LaunchApp", "LAUNCH", "Open an app by alias or package name",
+            arg=("App", f"Alias ({app_list}) or package name, e.g. com.netflix.ninja")),
+        act("TypeText", "TEXT", "Type into the focused text box", arg=("Text", "Text to type")),
+        act("SendText", "SENDTEXT", "Search for this text (from Home or search), or replace an app's text box "
+            "contents and submit", arg=("TextMessage", "Text")),
+    ]) + "".join(app_actions(TV_IPVAR)) + act(
+        "Connect", "POLL", "Runs at startup and every 10 s: subscribes to status, keeps the link alive",
+        schedules=(0, 10000))
+    xml = f"""<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Matchstick Sony Android TV profile for bridge v{VERSION}. Generated by generate_profile.py: edit the generator, not this file. -->
+<component xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="racepoint_component_profile.xsd" manufacturer="{TV_MANUFACTURER}" model="{TV_MODEL}" device_class="HD_monitor" minimum_component_engine_version="0.0" rpm_xml_version="{PROFILE_VERSION}" unique_identifier="none">
+    <notes>
+        Sony TVs with Android TV (Bravia 2015 and later), over IP through the Matchstick bridge: apps,
+        navigation, Google search with text entry, Live TV channels with channel feedback, inputs, power,
+        volume and mute. Tested on an XBR-75X850C (Android 8.0).
+
+        SETUP
+        1. On the TV: Settings > Network > Home network > IP control > Simple IP control: On, and
+           Settings > Network > Remote start: On (power on from standby). Then Settings > About > Build
+           (select it 7 times), and Developer options > USB debugging: On.
+        2. Install the bridge on the Savant host (install.sh) and pair the TV once: firetvctl pair [tv-ip]
+           (on the TV, tick Always allow and choose OK).
+        3. Set this component's IP address to the machine running the bridge (normally this Savant host). Port {PORT}.
+        4. Inspector, State Variables: set "{TV_IPVAR}" to the TV's IP (give it a DHCP reservation).
+        5. Wire sources to the HDMI inputs like any display. The TV's own apps are the internal "{TV_ANDROID}"
+           source; the antenna is the TV source on CABLE/ANTENNA.
+
+        Channels: digits, Dash (the subchannel dot) and Enter, or ChannelAnalogSelect with 13.1 (favourites).
+        CHANNEL, CHANNEL_NAME and PROGRAM follow the TV, whichever remote changed the channel.
+        LaunchApp takes an alias ({app_list}) or any Android package name.
+        Workflows and scenes: add a condition that ONLINE is 1 before sending app commands.
+        Troubleshooting: check LAST_ERROR first. Full manual: the Documentation tab.
+
+        ====================== Change Log ==================
+        Version: {PROFILE_VERSION} Change: First release. Needs Matchstick bridge {VERSION}.
+    </notes>
+    <control_interfaces preferred="ip">
+        <ip port="{PORT}" response_time_length_ms="1000" protocol="tcp" name_on_component="LAN">
+            <receive_end_condition test_condition="data" type="hex">0A</receive_end_condition>
+        </ip>
+    </control_interfaces>
+    <media_interfaces>{inputs}
+        <input name_on_component="CABLE/ANTENNA">
+            <signal type="cable_tv_coaxial"/>{sinks}
+            <resource resource_type="AV_TV_SOURCE"/>
+        </input>
+        <output name_on_component="DIGITAL AUDIO OUT(OPTICAL)">
+            <audio_media type="optical_digital"/>
+        </output>
+        <output name_on_component="AUDIO OUT">
+            <audio_media type="analog_minijack"/>
+        </output>
+        <data name_on_component="LAN">
+            <combined_media>
+                <data_media type="ethernet"></data_media>
+                <control port="{PORT}"></control>
+            </combined_media>
+        </data>
+        <internal name_on_component="{TV_ANDROID}">
+            <audio_media/>
+            <video_media/>
+            <resource resource_type="AV_EXTERNALMEDIASERVER_SOURCE"/>{sinks}
+        </internal>
+    </media_interfaces>
+    <state_variable_list>
+        <state_variable name="{TV_IPVAR}" state_center_type="string" note="IP address of this TV, e.g. 192.168.1.60" owning_logical_component="{TV_LC}" user_editable="yes"></state_variable>{states}
+    </state_variable_list>
+    <logical_component logical_component_name="{TV_LC}">{impl}
+        <status_messages>{status}
+        </status_messages>
+        <universal_component_actions>{act("PowerOn", "POWERON", "Sony Simple IP Control: wakes the TV from standby")}{act("PowerOff", "POWEROFF")}
+        </universal_component_actions>
+        <resource_component_actions resource_type="AV_TV_SOURCE">{group(TV_SOURCE_ACTIONS)}
+        </resource_component_actions>
+        <resource_component_actions resource_type="AV_VOLUMECONTROL_FUNCTION">{group(TV_VOLUME_ACTIONS)}
+        </resource_component_actions>
+        <resource_component_actions resource_type="AV_EXTERNALMEDIASERVER_SOURCE">{group(TV_MEDIA_ACTIONS)}
+        </resource_component_actions>
+        <custom_component_actions>{custom}
+        </custom_component_actions>
+    </logical_component>
+</component>
+"""
+    out = PKG / f"{TV_MANUFACTURER}_{TV_MODEL}.xml".lower()
+    out.write_text(xml, encoding="utf-8")
+    print(f"wrote {out.name}: {len(TV_STATES)} states")
+    docs_html(dict(model=TV_MODEL, manufacturer=TV_MANUFACTURER), out.with_suffix(".htm").name)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -524,7 +779,7 @@ def docs_html(v, name):
     page = f"""<html>
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=us-ascii">
-<title>{MANUFACTURER} {htmllib.escape(v['model'])} - Matchstick {VERSION}</title>
+<title>{v.get('manufacturer', MANUFACTURER)} {htmllib.escape(v['model'])} - Matchstick {VERSION}</title>
 <style>{DOC_CSS}</style>
 </head>
 <body>
@@ -541,3 +796,4 @@ def docs_html(v, name):
 if __name__ == "__main__":
     for variant in VARIANTS.values():
         build(variant)
+    build_tv()

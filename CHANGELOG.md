@@ -21,11 +21,89 @@
   OS, such as the Fire TV Stick 4K Select. They don't use Android's ADB or key handling, so they
   need their own way to connect, send keys and launch apps. Researching that comes first.
 
-## 1.5.2 (unreleased): Power Toggle
+## 1.8.0 (unreleased): HDMI audio mode, shared Fire TVs
 
-Bridge only: profiles unchanged (still version 1.5).
+Tested on a Fire TV Stick 4K Max (AFTKM, Fire OS 8.1.8.5) through an AVR and a Savant audio
+matrix, with Matchstick on a Savant Smart Host. Profiles are version 1.8 (re-import them).
+1.7.0 was an on-site build only.
+
+- Profiles: PowerOn and PowerOff are universal component actions, as in Savant's own Apple TV
+  (atv-bridge) and DirecTV profiles. As resource actions, Savant's generated service changes
+  sent PowerOff to the Fire TV whenever a zone switched away from it (for example to DirecTV),
+  even while another zone was still watching it, so that zone lost its picture. Savant skips a
+  universal PowerOff while the source is still in use elsewhere.
+
+- New AUDIO command and AudioStereo / AudioSurround actions: AUDIO <ip> stereo sends 2-channel
+  PCM only (16-bit, 48 kHz, checked on the Fire TV's HDMI output), for an audio matrix or an
+  AVR's other zones; AUDIO <ip> surround goes back to Best Available (Dolby when the AVR takes
+  it). They write the settings Fire OS's Surround Sound menu writes (encoded_surround_output plus
+  two Amazon settings), so the menu shows the change, and the Fire TV applies it within a second.
+  On Android TV only Android's encoded_surround_output is set.
+- New AUDIO state: STEREO or SURROUND, read on connect and after each AUDIO.
+- Fire OS 8: SENDTEXT now searches when search was opened with the remote. Focus was still on the
+  menu's search icon, so the Rights that reach the first suggestion walked along the menu
+  (Movies, TV) instead. SENDTEXT now moves focus to the keyboard first, as SEARCH does.
+
+## 1.6.0 (unreleased): Sony TVs and Android TV
+
+Matchstick now controls Android TV (Google) devices as well as Fire TVs, and Sony TVs as a whole
+display. Tested on a Sony XBR-75X850C (Android 8.0) and the Fire TV Stick 4K (Fire OS 6).
+New profile **Sony Android TV (Matchstick)** (`sony_android tv (matchstick).xml`, with its own
+icon); the Fire TV profiles are version 1.6 with no changes to their actions.
+
+**Android TV**
+- Matchstick tells a Fire TV from Android TV by the manufacturer (PLATFORM = Fire TV or Android
+  TV), not by the Android version, so an NVIDIA Shield on Android 11 doesn't get the Fire OS 8
+  search walk. FIREOS shows the Android version on Android TV.
+- App shortcuts open whichever version is installed: youtube, primevideo, hulu, appletv and
+  youtubetv list both the Fire TV and the Google TV package.
+- SEARCH opens Google's search with its keyboard (the assist request with search_type 2, as the
+  home screen's keyboard icon sends), not the voice prompt the Search key opens. SENDTEXT from
+  the home screen or search goes straight to Google's results.
+- SETTINGS opens Settings with its intent (the Sony has no Settings key).
+- LIVETV opens the TV's tuner.
+- The key helper also types text (TEXT), so typing doesn't start Java each time (1.5 to 3 s on
+  a Sony; long enough before that it tripped the "not answering" check).
+- Status reads run beside the commands rather than in their queue. On a Sony short of memory a
+  status read takes 2 to 14 s, and commands (Settings, once) waited 20 s behind them.
+- Digits, the dot, channel up and down, Guide, Info and Captions go to the remote's input device
+  first, as arrows and playback keys already could. The other ways wait for the app to take
+  each key, and the Sony's Live TV app held them for 20 s or more.
+- When the TV doesn't take typed keys (search still opening), TEXT reports it in LAST_ERROR
+  rather than retrying with `input text`, which waited 40 s on the same app and could have
+  typed the start of the text twice.
+
+**Sony TVs**
+- Simple IP Control (port 20060) for power (wakes the TV from standby, before ADB is up),
+  inputs (INPUT hdmi1-hdmi4, video1, video2, component, tv), SETVOLUME, MUTEON and MUTEOFF, and
+  the VOLUME, MUTE and INPUT states. Setting `sony_ip_control` to false in config.json turns it off.
+- CHANNEL <ip> 13.1 tunes a channel: the digits, the dot and the centre button together, so the
+  TV tunes in about a second instead of waiting 3 s for more digits. Keys NUM0-NUM9, DASH (the
+  subchannel dot), NUMBERENTER, CHUP, CHDOWN, LASTCHANNEL, GUIDE, INFO and CAPTIONS.
+- CHANNEL, CHANNEL_NAME and PROGRAM follow the TV within about a second of any channel change,
+  whichever remote made it. They come from the tuner's log: the tune names the channel's record,
+  and the channel list the TV logs maps records to numbers (13.1 never logs its full number).
+  The channel banner is read when a record isn't known yet.
+- Sony PowerOn waits until the TV has been off 5 s, so it isn't woken while still shutting down.
+- Sony PowerOn asks the TV first and sends nothing when it's already on, like Sony's own Savant
+  profile. Savant sends PowerOn with every source change, and a TV that was on lost its HDMI
+  picture after one of these (power on, then HDMI 4 from the home screen) until restarted.
+- Answers to Simple IP Control commands are no longer read as the TV's state (the TV answers
+  0 for done, which showed POWER briefly OFF, INPUT TV and MUTE OFF after each command).
+- Simple IP Control retries once on a fresh connection when the TV doesn't answer (a MUTEOFF
+  was lost after the TV restarted).
+- INPUT is read with each status refresh, not only when Matchstick changes it: HDMI 1-4 and so
+  on, TV on the tuner, Android TV in an app. Channel digits do nothing on an HDMI input.
+- CHANNEL, CHANNEL_NAME and PROGRAM are blank unless INPUT is TV (on HDMI or an app there is
+  no channel), and APP_PACKAGE and APP_NAME are blank on HDMI and the other external inputs
+  (the Sony's Live TV app shows HDMI too, so it read as Live TV). They come back when the TV
+  returns to the tuner or an app.
 
 **Bridge**
+- Repeated status refreshes no longer queue up ahead of commands on a slow TV.
+- `allowed_devices` was missing from the default settings (it had slipped into a comment).
+- A dropped connection whose adb process had already exited no longer raises an error in the
+  service log (ProcessLookupError, seen with the Fire TV on 1.5.2).
 - PowerToggle works. Fire OS ignores the power key it sent (Android's KEYCODE_POWER), so the
   toggle did nothing. Matchstick now reads whether the Fire TV is awake and sends the same sleep
   or wake key as PowerOff and PowerOn. Found by the device check kit on Fire OS 6 (Fire TV Stick

@@ -18,6 +18,8 @@ import java.lang.reflect.Method;
  * Reads lines on stdin, answers one line per request:
  *   k <keycode> [keycode ...]   press each key            -> ok | fail
  *   l <keycode>                 long-press the key         -> ok | fail
+ *   t <text>                    type the text (rest of the line), as `input text` -> ok | fail | drop
+ *                               (fail: text it can't type; drop: the TV didn't take the keys)
  * Prints "ready" once it can inject.
  */
 public class Keys {
@@ -35,6 +37,17 @@ public class Keys {
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
         String line;
         while ((line = in.readLine()) != null) {
+            if (line.startsWith("t ")) {
+                String ans;
+                try {
+                    ans = type(line.substring(2));
+                } catch (Exception e) {
+                    ans = "fail";
+                }
+                System.out.println(ans);
+                System.out.flush();
+                continue;
+            }
             String[] p = line.trim().split("\\s+");
             if (p.length < 2) {
                 continue;
@@ -67,8 +80,27 @@ public class Keys {
         return ok;
     }
 
+    // Same events as `input text`: the virtual keyboard's key presses for each character.
+    // Characters it can't type (most non-ASCII) fail, and the bridge falls back to `input text`.
+    // A key the TV doesn't take (an app still starting) stops the typing: "drop".
+    private static String type(String text) throws Exception {
+        KeyEvent[] events = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(text.toCharArray());
+        if (events == null) {
+            return "fail";
+        }
+        for (KeyEvent e : events) {
+            e.setSource(InputDevice.SOURCE_KEYBOARD);
+            if (!send(e)) {
+                return "drop";
+            }
+        }
+        return "ok";
+    }
+
     private static boolean send(KeyEvent e) throws Exception {
-        // 2 = INJECT_INPUT_EVENT_MODE_WAIT_FOR_FINISH, as `input` uses.
-        return (Boolean) inject.invoke(manager, e, 2);
+        // 1 = INJECT_INPUT_EVENT_MODE_WAIT_FOR_RESULT: returns once the key is delivered to the app,
+        // not when the app has finished with it (2, what `input` uses). Slow apps (Google search on
+        // a Sony TV, fetching suggestions after every letter) took seconds to finish a word.
+        return (Boolean) inject.invoke(manager, e, 1);
     }
 }
