@@ -153,7 +153,7 @@ KEYBOARD_RESOURCE_ACTIONS = [
     ("ListApps", "LISTAPPS", "Publishes AvailableApps"),
     ("LaunchApp", "LAUNCH", "Open an app by package name (from AvailableApps) or alias",
      ("AppID", "Package name, e.g. com.netflix.ninja, or an alias such as netflix")),
-    ("SendText", "SENDTEXT", "Replace the text box contents and submit (Savant Pro app keyboard)",
+    ("SendText", "SENDTEXT", "Replace the text box contents, not submitted (Savant Pro app keyboard)",
      ("TextMessage", "Text to put in the box")),
     ("ClearText", "CLEARTEXT", "Empty the text box"),
 ]
@@ -527,7 +527,7 @@ def build_tv():
             arg=("App", f"Alias ({app_list}) or package name, e.g. com.netflix.ninja")),
         act("TypeText", "TEXT", "Type into the focused text box", arg=("Text", "Text to type")),
         act("SendText", "SENDTEXT", "Search for this text (from Home or search), or replace an app's text box "
-            "contents and submit", arg=("TextMessage", "Text")),
+            "contents (not submitted)", arg=("TextMessage", "Text")),
     ]) + "".join(app_actions(TV_IPVAR)) + act(
         "Connect", "POLL", "Runs at startup and every 10 s: subscribes to status, keeps the link alive",
         schedules=(0, 10000))

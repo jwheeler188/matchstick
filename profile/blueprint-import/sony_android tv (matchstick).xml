@@ -1351,7 +1351,7 @@
                 </command_interface>
             </action>
             <action name="SendText">
-                <!-- Search for this text (from Home or search), or replace an app's text box contents and submit -->
+                <!-- Search for this text (from Home or search), or replace an app's text box contents (not submitted) -->
                 <action_argument name="TextMessage" note="Text"></action_argument>
                 <command_interface interface="ip">
                     <command response_required="no">

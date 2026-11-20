@@ -38,7 +38,8 @@ Protocol (one command per line; CR, LF, CRLF or a short pause all end a line):
                  TEXT <ip> <text>          type into the focused search box
                  POLL <ip>                 refresh + subscribe this connection to status
                  STATUS <ip>               resend every status value
-    Keyboard     SENDTEXT <ip> <text>      replace the text box contents and submit (TEXT + ENTER)
+    Keyboard     SENDTEXT <ip> <text>      replace the text box contents (not submitted: pick the
+                                           result or Search button with the remote, or send ENTER)
                  CLEARTEXT <ip>            empty the focused text box
     Pairing      PAIRSTART <ip>            show 'Allow USB debugging?' on the TV and wait for it
                  PAIRPIN <ip> <pin>        Fire OS has no PIN; re-checks the approval
@@ -1379,27 +1380,28 @@ class FireTV:
                 await self.enter()
             elif kind == "SENDTEXT":
                 # Like the Savant Pro app keyboard on Apple TV: the box ends up holding exactly
-                # this text, then it is submitted.
+                # this text. It isn't submitted: each app's search and text screens differ (where
+                # the results or the Search/Done button are), so the user picks with the remote.
+                # ENTER is still there for a button or workflow that wants to submit.
                 if not self.fireos:
-                    # From the home screen or search, straight to Google's results; in an app's
-                    # own text box, replace the text and press Enter.
+                    # From Google TV's home screen or search there is no text box: the text goes
+                    # to Google's search instead. In an app's own text box, replace the text.
                     out = await self.sh("if %s; then %s; echo QUERY; fi" % (ATV_IN_SEARCH, ATV_QUERY % shlex.quote(arg)),
                                         timeout=15) or ""
                     if "QUERY" not in out:
                         await self.sh(CLEAR_SCRIPT, timeout=10)
                         await self.type_text(arg)
-                        await self.sh("input keyevent 66")
                     self.bridge.later(2.0, self.refresh)
                     continue
                 await self.check_search()
                 if self.search_open:
-                    # Search opened with the remote leaves focus on the menu's search icon, and
-                    # ENTER_FOS8's Rights would walk along the menu. Open it again Matchstick's
-                    # way, so focus is on the keyboard's "a".
+                    # Search opened with the remote leaves focus on the menu's search icon, where
+                    # typed keys are ignored and the Deletes that clear the box act as Back (to
+                    # Home). Open it again Matchstick's way, so focus is on the keyboard's "a".
                     await self.sh(SEARCH_FOS8, timeout=10)
                 await self.sh(CLEAR_FOS8 if self.search_open else CLEAR_SCRIPT, timeout=10)
                 await self.type_text(arg)
-                await self.enter()
+                self.bridge.later(1.0, self.refresh)
             elif kind == "CLEARTEXT":
                 await self.check_search()
                 out = await self.sh(CLEAR_FOS8 if self.search_open else CLEAR_SCRIPT, timeout=10)

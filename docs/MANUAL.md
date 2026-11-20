@@ -174,8 +174,11 @@ nothing to change there.
 The result: the Fire TV logo on the home screen, with your alias as its label.
 
 **Text entry.** When a text box is on the Fire TV screen (search, or an app's keyboard), the Pro
-app shows its text pop-up. What's typed there replaces the box contents and is submitted; on the
-Fire TV search screen this opens the results.
+app shows its text pop-up. What's typed there replaces the box contents but isn't submitted:
+every app lays out its search and text screens differently, so the client picks the result or
+the app's Search/Done button with the remote. On the Fire TV search screen the typed text is the
+first suggestion (with a magnifier), and focus is left on the keyboard. The Enter action is
+there for a button that should submit as well.
 
 <img src="images/app-text-popup.jpg" width="260" alt="Pro app text entry pop-up for the Fire TV">
 

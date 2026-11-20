@@ -40,9 +40,15 @@ matrix, with Matchstick on a Savant Smart Host. Profiles are version 1.8 (re-imp
   two Amazon settings), so the menu shows the change, and the Fire TV applies it within a second.
   On Android TV only Android's encoded_surround_output is set.
 - New AUDIO state: STEREO or SURROUND, read on connect and after each AUDIO.
-- Fire OS 8: SENDTEXT now searches when search was opened with the remote. Focus was still on the
-  menu's search icon, so the Rights that reach the first suggestion walked along the menu
-  (Movies, TV) instead. SENDTEXT now moves focus to the keyboard first, as SEARCH does.
+- SENDTEXT (the Pro app's text pop-up) types the text but no longer submits it. Apps lay out
+  their search and text screens differently, so a fixed submit sequence went wrong (on Fire OS 8
+  search opened with the remote, its Rights walked along the top menu to Movies and TV). The
+  client picks the result or the app's Search/Done button with the remote; ENTER still submits
+  for a button that wants it. On Android TV, Google's home screen and search still get the text
+  as a Google search, since they have no text box to type into.
+- Fire OS 8: SENDTEXT works when search was opened with the remote. Focus was still on the menu's
+  search icon, where typed keys are ignored and the Deletes that clear the box act as Back (to
+  Home). SENDTEXT now moves focus to the keyboard first, as SEARCH does.
 
 ## 1.6.0 (unreleased): Sony TVs and Android TV
 

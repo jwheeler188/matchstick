@@ -420,7 +420,7 @@
                 </command_interface>
             </action>
             <action name="SendText">
-                <!-- Replace the text box contents and submit (Savant Pro app keyboard) -->
+                <!-- Replace the text box contents, not submitted (Savant Pro app keyboard) -->
                 <action_argument name="TextMessage" note="Text to put in the box"></action_argument>
                 <command_interface interface="ip">
                     <command response_required="no">
