@@ -1,7 +1,7 @@
 <html>
 <head>
 <meta http-equiv="Content-Type" content="text/html; charset=us-ascii">
-<title>Amazon Fire TV (Matchstick Keyboard) - Matchstick 1.8.1</title>
+<title>Amazon Fire TV (Matchstick Keyboard) - Matchstick 1.9.0-beta1</title>
 <style>
 body { font-family: -apple-system, Helvetica, Arial, sans-serif; font-size: 13px; line-height: 1.45; margin: 16px 20px; color: #222; max-width: 980px; }
 h1 { font-size: 22px; margin: 0 0 6px; }
@@ -20,8 +20,8 @@ hr { border: 0; border-top: 1px solid #ddd; margin: 18px 0; }
 </style>
 </head>
 <body>
-<h1 id="matchstick-16-installer-manual">Matchstick 1.6 Installer Manual</h1>
-<p>Matchstick gives Savant IP control of Amazon Fire TV devices: navigation, apps, power, Live TV, and, with the Keyboard profile, the Savant Pro app's text entry and pairing. Since 1.6 it also controls Sony TVs with Android TV (section 14).</p>
+<h1 id="matchstick-19-installer-manual-beta">Matchstick 1.9 Installer Manual (beta)</h1>
+<p>Matchstick gives Savant IP control of Amazon Fire TV devices: navigation, apps, power, Live TV, and, with the Keyboard profile, the Savant Pro app's text entry and pairing. Since 1.6 it also controls Sony TVs with Android TV (section 14), and 1.9 adds test profiles for the NVIDIA SHIELD (section 15).</p>
 <pre>Savant (profile)  --TCP 2360--&gt;  Matchstick on the Savant host  --ADB 5555--&gt;  Fire TV</pre>
 <p>A Fire TV's only network control method is ADB (Android Debug Bridge), which Savant can't speak. Matchstick is a small service on the Savant host that speaks ADB to each Fire TV, and the Matchstick profile in Blueprint talks to that service over plain TCP. One service serves every Fire TV in the home.</p>
 <h2 id="contents">Contents</h2>
@@ -40,6 +40,7 @@ hr { border: 0; border-top: 1px solid #ddd; margin: 18px 0; }
 <li><a href="#12-upgrade-and-uninstall">Upgrade and uninstall</a></li>
 <li><a href="#13-security">Security</a></li>
 <li><a href="#14-sony-tvs-android-tv">Sony TVs (Android TV)</a></li>
+<li><a href="#15-nvidia-shield-test-release">NVIDIA SHIELD (test release)</a></li>
 </ol>
 <hr>
 <h2 id="1-before-you-start">1. Before you start</h2>
@@ -74,7 +75,7 @@ hr { border: 0; border-top: 1px solid #ddd; margin: 18px 0; }
 <p>This installs to <code>~/matchstick</code>. To use another folder: <code>bash install.sh ~/some-folder</code>.</p></li>
 <li>Enter the Savant user's password when asked. It's needed once, to install the service and to add the <code>firetvctl</code> shortcut in <code>/usr/local/bin</code>.</li>
 </ol>
-<p>The installer finishes with <code>Matchstick 1.6.0 installed and running on port 2360</code>.</p>
+<p>The installer finishes with <code>Matchstick 1.9.0-beta1 installed and running on port 2360</code>.</p>
 <p><b>What it installs:</b></p>
 <ul>
 <li><code>~/matchstick/</code>: the bridge, config, logs, adb, the key helper and <code>firetvctl</code>.</li>
@@ -103,7 +104,7 @@ hr { border: 0; border-top: 1px solid #ddd; margin: 18px 0; }
 <tr><td>Remote buttons</td><td>Full standard media remote</td><td>Apple TV style remote; extra buttons as custom actions</td></tr>
 </table>
 <p>Pick <b>Keyboard</b> when clients will search and type in apps. Pick the standard profile for the fullest standard remote.</p>
-<p>For a Sony TV with Android TV, use <b>Sony Android TV (Matchstick)</b>, <code>sony_android tv (matchstick).xml</code> (section 14).</p>
+<p>For a Sony TV with Android TV, use <b>Sony Android TV (Matchstick)</b>, <code>sony_android tv (matchstick).xml</code> (section 14). For an NVIDIA SHIELD, use one of its two profiles (section 15).</p>
 <h2 id="6-set-up-in-blueprint">6. Set up in Blueprint</h2>
 <ol>
 <li><p><b>Import the profile</b> into Blueprint's library from <code>profile/blueprint-import/</code>. Each profile there sits with its two companions, all with the same name:</p>
@@ -276,7 +277,7 @@ hr { border: 0; border-top: 1px solid #ddd; margin: 18px 0; }
 <li>Approving pairing on a Fire TV trusts this host's ADB key (stored in the Savant user's <code>~/.android</code>). Keep the host secure, and don't approve pairing prompts you didn't start.</li>
 </ul>
 <h2 id="14-sony-tvs-android-tv">14. Sony TVs (Android TV)</h2>
-<p>Matchstick 1.6 controls Sony Bravia TVs with Android TV (2015 and later) as a display: its inputs, power, volume, the antenna tuner with channel entry and channel feedback, and its own apps. Other Android TV devices (NVIDIA Shield, Google TV) get the same apps, search and keys through the Fire TV profiles; the Sony-only parts (inputs, power from standby, volume level, channels) need a Sony.</p>
+<p>Matchstick 1.6 controls Sony Bravia TVs with Android TV (2015 and later) as a display: its inputs, power, volume, the antenna tuner with channel entry and channel feedback, and its own apps. The NVIDIA SHIELD has its own profiles (section 15), and other Google TV devices can use those for the same apps, search and keys; the Sony-only parts (inputs, power from standby, volume level, channels) need a Sony.</p>
 <p><b>On the TV:</b></p>
 <ol>
 <li><b>Settings &#8594; Network &#8594; Home network &#8594; IP control &#8594; Simple IP control: On.</b> Matchstick uses it for power (it wakes the TV from standby), inputs, and volume and mute levels.</li>
@@ -303,5 +304,43 @@ hr { border: 0; border-top: 1px solid #ddd; margin: 18px 0; }
 <li>PowerOn doesn't wake the TV from standby: turn on <b>Remote start</b>.</li>
 <li>CHANNEL doesn't change: it's only reported while Live TV is on screen.</li>
 </ul>
+<h2 id="15-nvidia-shield-test-release">15. NVIDIA SHIELD (test release)</h2>
+<div class="note"><p><b>This is a test release.</b> The SHIELD profiles are built on the same Android TV support as the Sony profile and have been run against a simulated SHIELD, not yet a real one. Try them on a bench or your own system first, and please report what works and what doesn't.</p></div>
+<p><b>On the SHIELD:</b></p>
+<ol>
+<li><b>Settings &#8594; Device Preferences &#8594; About</b>: select <b>Build</b> 7 times.</li>
+<li><b>Device Preferences &#8594; Developer options &#8594; Network debugging: On.</b></li>
+<li>Reserve its IP address in the router. Ethernet is best.</li>
+</ol>
+<p><b>On the Savant host:</b> install or upgrade Matchstick (section 3), then pair:</p>
+<pre>firetvctl pair &lt;shield-ip&gt;</pre>
+<p>Tick <b>Always allow from this computer</b> on the TV and choose <b>OK</b>. Then check it with <code>firetvctl test &lt;shield-ip&gt; HOME</code>.</p>
+<p><b>In Blueprint:</b> import one of these from <code>profile/blueprint-import/</code>, with its <code>.htm</code> and <code>.icns</code>:</p>
+<table>
+<tr><th>Profile</th><th>File</th><th>Use</th></tr>
+<tr><td>NVIDIA SHIELD TV (Matchstick)</td><td><code>nvidia_shield tv (matchstick).xml</code></td><td>Fullest standard remote (media server service)</td></tr>
+<tr><td>NVIDIA SHIELD TV (Matchstick Keyboard)</td><td><code>nvidia_shield tv (matchstick keyboard).xml</code></td><td>Pro app text pop-up and pairing (Apple TV service, rebranded as in section 7)</td></tr>
+</table>
+<p>Wire ETHERNET to the network switch, set the <b>Device IP</b> to the Savant host (or <code>127.0.0.1</code>), port 2360, and set the <b>SHIELD IP Address</b> state variable to the SHIELD. Wire HDMI like any source.</p>
+<p>The buttons, actions and states are the ones in section 8, with these differences:</p>
+<table>
+<tr><td>Search</td><td>Opens Google's search with its keyboard. Text sent from Home or search goes to Google's results; in an app it fills the text box without submitting</td></tr>
+<tr><td>Menu, Info</td><td>The Android Menu key; many Android TV apps ignore it</td></tr>
+<tr><td>Home double press</td><td>Off. In the Keyboard profile, <b>Double Home Action</b> can open an app instead</td></tr>
+<tr><td>LiveTV</td><td>Sends the Guide key, which only does something in a live TV app that uses it</td></tr>
+<tr><td>AudioStereo, AudioSurround</td><td>Android's surround setting: never Dolby, or automatic. Applies from the next playback in most apps</td></tr>
+<tr><td>PLATFORM, FIREOS</td><td>PLATFORM reads <code>Android TV</code>; FIREOS shows the Android version</td></tr>
+</table>
+<p><b>Please test and report:</b></p>
+<ol>
+<li>Arrows, Select, Back and Home: does every press land, and does it feel quick?</li>
+<li>Power off and on, after a minute and again after an hour asleep. Does POWER stay right, and what does it read while the screensaver is up?</li>
+<li>The app buttons you use. For an app that doesn't open, send its package name (<code>firetvctl apps &lt;shield-ip&gt;</code>).</li>
+<li>Search, and typing from the Pro app (Keyboard profile), on the home screen and inside an app.</li>
+<li>Play, pause and skip, and whether PLAYBACK and APP_NAME follow.</li>
+<li>AudioStereo and AudioSurround, if there's an AVR: what does it show for the next video?</li>
+<li>With two rooms on the SHIELD, turn one off: the other should keep its picture.</li>
+</ol>
+<p>Send the SHIELD model and Android version, which Savant host you're using, and the output of <code>firetvctl logs 200</code> from around any problem. The separate <b>device check</b> kit runs most of this by itself and packs a report; it needs no Savant system.</p>
 </body>
 </html>

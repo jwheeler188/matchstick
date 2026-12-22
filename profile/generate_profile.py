@@ -5,6 +5,7 @@ Generates the Savant Blueprint component profile for Matchstick, the Fire TV bri
     python3 generate_profile.py      -> writes blueprint-import/, the folder to import from in Blueprint:
                                         "amazon_fire tv (matchstick).xml"
                                         "amazon_fire tv (matchstick keyboard).xml" (Pro app text entry)
+                                        "nvidia_shield tv (matchstick).xml" and "... (matchstick keyboard).xml"
                                         "sony_android tv (matchstick).xml" (Sony TVs with Android TV)
                                         <same names>.htm (Documentation tab, built from docs/MANUAL.md)
                                         (<same names>.icns, the icons, are kept as they are)
@@ -33,13 +34,16 @@ Structure follows Savant's own Roku IP profile (Media_server):
 TCP framing, status parsers, the user-editable IP state variable and
 execute_on_schedule come from the Unique Weather Bridge profile.
 
+The SHIELD profiles are the two Fire TV ones worded for a SHIELD (shield_rows), with PLATFORM
+added and the Home double press off, as a SHIELD has no Live TV guide of its own.
+
 The Sony TV profile is a display (device class HD_monitor), shaped like Savant's own Sony
 XBR profiles: HDMI and other inputs selected by SelectInput* actions, the antenna as a TV
 source (channels, digits, Dash for the subchannel dot, favourites through
 ChannelAnalogSelect), volume control, and the TV's Android apps as an internal media server
 source. Everything goes through the Matchstick bridge, which uses ADB plus the TV's Simple IP
 Control (power from standby, inputs, volume and mute levels). Its icon is drawn by
-make_tv_icon.swift.
+make_tv_icon.swift, as is the SHIELD profiles' (a plain set-top box, no NVIDIA artwork).
 """
 import base64
 import html as htmllib
@@ -179,6 +183,45 @@ KEYBOARD_STATES = [
 
 MANUFACTURER = "Amazon"
 
+# ---- NVIDIA SHIELD: the Fire TV profiles' actions and states, worded for a SHIELD -------------
+SHIELD_IPVAR = "SHIELD IP Address"
+SHIELD_NOTES = {                        # by action or state name, where swapping the name isn't enough
+    "Menu": "Android Menu key (an app's options, where it has them)",
+    "Info": "Android Menu key (an app's options, where it has them)",
+    "OptionsMenu": "Android Menu key (an app's options, where it has them)",
+    "Setup": "Android Settings",
+    "Search": "Google search with its keyboard",
+    "LiveTV": "Guide key (bridge config live_tv): needs a live TV app that uses it",
+    "Enter": "Press Enter in an app's text box (send after TypeText)",
+    "SendText": "From Home or search, search Google for this text; in an app, replace the text box "
+                "contents, not submitted (Savant Pro app keyboard)",
+    "FIREOS": "Android version",
+    "MODEL": "SHIELD model",
+}
+
+
+def shield_rows(rows):
+    """Action rows (name, command, note[, argument]) or state rows (name, type, initial, note)
+    with their notes worded for a SHIELD."""
+    out = []
+    for row in rows:
+        row = list(row)
+        i = 3 if row[1] in ("string", "integer", "boolean") else 2
+        if row[0] == "Menu" and row[1] == "BACK":       # the Keyboard profile's Menu is Back
+            row[i] = "Apple TV Menu = back, so this is the SHIELD's Back button"
+        else:
+            row[i] = SHIELD_NOTES.get(row[0], row[i]).replace("Fire TV", "SHIELD")
+        if row[1] == "HOME":            # no double-press action (the bridge's default is the Guide key)
+            row[1] = "HOME|off"
+        if len(row) > i + 1:
+            row[i + 1] = tuple(x.replace("Fire TV", "SHIELD") for x in row[i + 1])
+        out.append(tuple(row))
+    return out
+
+
+SHIELD = dict(manufacturer="NVIDIA", device="SHIELD", source="SHIELD TV", ipvar=SHIELD_IPVAR)
+SHIELD_STATES = [("PLATFORM", "string", "", "Android TV")]
+
 VARIANTS = {
     "standard": dict(
         model="Fire TV (Matchstick)",
@@ -193,6 +236,18 @@ VARIANTS = {
                    "What a quick double press of Home (the app's TV button) does: livetv (Live TV guide), "
                    "off, an app alias or package (netflix, com.hulu.plus), or key:<android keycode>")]),
 }
+VARIANTS["shield"] = {
+    **VARIANTS["standard"], **SHIELD, "model": "SHIELD TV (Matchstick)",
+    "res": shield_rows(RESOURCE_ACTIONS), "custom": shield_rows(CUSTOM_ACTIONS),
+    "states": shield_rows(STATES) + SHIELD_STATES}
+VARIANTS["shield keyboard"] = {
+    **VARIANTS["keyboard"], **SHIELD, "model": "SHIELD TV (Matchstick Keyboard)",
+    "res": shield_rows(KEYBOARD_RESOURCE_ACTIONS),
+    "custom": shield_rows(CUSTOM_ACTIONS + KEYBOARD_EXTRA_CUSTOM),
+    "states": shield_rows(STATES + KEYBOARD_STATES) + SHIELD_STATES,
+    "settings": [(HOMEVAR, "off",
+                  "What a quick double press of Home (the app's TV button) does: off, an app alias or package "
+                  "(netflix, com.plexapp.android), or key:<android keycode>")]}
 
 
 def a(s):
@@ -237,15 +292,18 @@ def action(name, cmd, note="", arg=None, schedules=(), ipvar=IPVAR):
 def build(v):
     app_list = ", ".join(sorted(BUILTIN_APPS))
     resource, states_list = v["resource"], v["states"]
+    device, ipvar = v.get("device", "Fire TV"), v.get("ipvar", IPVAR)
+    manufacturer, source = v.get("manufacturer", MANUFACTURER), v.get("source", SOURCE)
+    shield = device == "SHIELD"
     if v["atv_service"]:
         intro = f"""
-        KEYBOARD VERSION: the Savant Pro app's text entry and pairing pop-ups work for this Fire TV. Built
+        KEYBOARD VERSION: the Savant Pro app's text entry and pairing pop-ups work for this {device}. Built
         like Savant's Apple TV (atv-bridge) profile, without the atv-bridge service: the Pro app's SendText,
-        ClearText, PairStart and PairSubmitPin go to the Matchstick bridge. Pairing a Fire TV is the 'Allow
-        USB debugging?' prompt on the TV; there is no PIN. Unpair in the app is ignored (the Fire TV stays
+        ClearText, PairStart and PairSubmitPin go to the Matchstick bridge. Pairing a {device} is the 'Allow
+        USB debugging?' prompt on the TV; there is no PIN. Unpair in the app is ignored (the {device} stays
         connected). Back, Stop, Scan, Skip and Setup are custom actions.
-        The app's TV button is Home; a quick double press does the "Double Home Action" (default: Live TV).
-        The app shows this service as Apple TV: set Brand to Display = Amazon Fire TV and a service alias.
+        The app's TV button is Home; a quick double press does the "Double Home Action" (default: {"off" if shield else "Live TV"}).
+        The app shows this service as Apple TV: set Brand to Display{"" if shield else " = Amazon Fire TV"} and a service alias.
 """
         extra_props = f"""
     <component_properties>
@@ -259,28 +317,15 @@ def build(v):
     </resource_ui_mappings>"""
     else:
         intro, extra_props = "", ""
-    head = f"""<?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!-- Matchstick Fire TV profile for bridge v{VERSION}. Generated by generate_profile.py: edit the generator, not this file. -->
-<component xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="racepoint_component_profile.xsd" manufacturer="{MANUFACTURER}" model="{v['model']}" device_class="Media_server" minimum_component_engine_version="0.0" rpm_xml_version="{PROFILE_VERSION}" unique_identifier="none">
-    <notes>
-        Amazon Fire TV (Fire OS models) over IP, through the Matchstick bridge service.
-        Not supported: Fire TV models running Vega OS (Fire TV Stick 4K Select, Fire TV Stick HD 2026 and newer sticks).
-{intro}
-        SETUP
-        1. Install the bridge on the Savant host (install.sh) and pair the Fire TV once: firetvctl pair [fire-tv-ip]
-        2. Set this component's IP address to the machine running the bridge (normally this Savant host). Port {PORT}.
-        3. Inspector, State Variables: set "{IPVAR}" to the Fire TV's IP (give it a DHCP reservation).
-        4. Wire the HDMI output to the display or switcher like any source.
-
-        One component per Fire TV; all of them point at the same bridge.
-        LaunchApp takes an alias ({app_list}) or any Android package name.
-        Volume/Mute custom actions go to the TV/AVR over HDMI-CEC; normally route volume to the AVR/TV in Savant.
-        Workflows and scenes: add a condition that ONLINE is 1 before sending the Fire TV commands. ONLINE is 1
-        only while Matchstick can control it, so commands aren't lost while it's offline or asleep on Wi-Fi.
-        Troubleshooting: check LAST_ERROR first. It's blank when all is well; otherwise it says what's wrong and what to do.
-        Full manual: the Documentation tab.
-
-        ====================== Change Log ==================
+    if shield:
+        about = """NVIDIA SHIELD TV (Android TV) over IP, through the Matchstick bridge service.
+        TEST RELEASE: not yet proven on a real SHIELD. Please report what works and what doesn't (manual, section 15)."""
+        changes = f"""        Version: {PROFILE_VERSION} Change: First test release. Needs Matchstick bridge {VERSION}.
+"""
+    else:
+        about = """Amazon Fire TV (Fire OS models) over IP, through the Matchstick bridge service.
+        Not supported: Fire TV models running Vega OS (Fire TV Stick 4K Select, Fire TV Stick HD 2026 and newer sticks)."""
+        changes = f"""        Version: {PROFILE_VERSION} Change: Manual updated; actions unchanged. Matchstick bridge 1.9 opens the newer Peacock app.
         Version: 1.8 Change: PowerOn and PowerOff are universal actions (as in Savant's Apple TV and DirecTV
                      profiles), so switching one zone away no longer puts a Fire TV to sleep under
                      another zone still watching it. Needs Matchstick bridge 1.8.0.
@@ -293,7 +338,29 @@ def build(v):
                      file names Blueprint can find (amazon_fire tv (...).xml). Needs Matchstick bridge 1.4.
         Version: 1.1 Change: Rebuilt on Savant's Roku profile structure (service generation, standard button names).
         Version: 1.0 Change: Initial release.
-    </notes>{extra_props}
+"""
+    head = f"""<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Matchstick {device} profile for bridge v{VERSION}. Generated by generate_profile.py: edit the generator, not this file. -->
+<component xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="racepoint_component_profile.xsd" manufacturer="{manufacturer}" model="{v['model']}" device_class="Media_server" minimum_component_engine_version="0.0" rpm_xml_version="{PROFILE_VERSION}" unique_identifier="none">
+    <notes>
+        {about}
+{intro}
+        SETUP
+        1. Install the bridge on the Savant host (install.sh) and pair the {device} once: firetvctl pair [its-ip]
+        2. Set this component's IP address to the machine running the bridge (normally this Savant host). Port {PORT}.
+        3. Inspector, State Variables: set "{ipvar}" to the {device}'s IP (give it a DHCP reservation).
+        4. Wire the HDMI output to the display or switcher like any source.
+
+        One component per {device}; all of them point at the same bridge.
+        LaunchApp takes an alias ({app_list}) or any Android package name.
+        Volume/Mute custom actions go to the TV/AVR over HDMI-CEC; normally route volume to the AVR/TV in Savant.
+        Workflows and scenes: add a condition that ONLINE is 1 before sending the {device} commands. ONLINE is 1
+        only while Matchstick can control it, so commands aren't lost while it's offline or asleep on Wi-Fi.
+        Troubleshooting: check LAST_ERROR first. It's blank when all is well; otherwise it says what's wrong and what to do.
+        Full manual: the Documentation tab.
+
+        ====================== Change Log ==================
+{changes}    </notes>{extra_props}
     <control_interfaces preferred="ip">
         <ip port="{PORT}" response_time_length_ms="1000" protocol="tcp" name_on_component="{ETH}">
             <receive_end_condition test_condition="data" type="hex">0A</receive_end_condition>
@@ -312,14 +379,14 @@ def build(v):
                 <control port="{PORT}"></control>
             </combined_media>
         </data>
-        <internal name_on_component="{SOURCE}">
+        <internal name_on_component="{source}">
             <audio_media></audio_media>
             <video_media></video_media>
             <resource resource_type="{resource}"></resource>
         </internal>
     </media_interfaces>
     <state_variable_list>
-        <state_variable name="{IPVAR}" state_center_type="string" note="IP address of this Fire TV, e.g. 192.168.1.50" owning_logical_component="{LC}" user_editable="yes"></state_variable>"""
+        <state_variable name="{ipvar}" state_center_type="string" note="IP address of this {device}, e.g. 192.168.1.50" owning_logical_component="{LC}" user_editable="yes"></state_variable>"""
     states = "".join(
         f'\n        <state_variable name="{n}" state_center_binding="{n}" state_center_type="{t}" '
         f'owning_logical_component="{LC}" note="{a(note)}">{init}</state_variable>'
@@ -330,7 +397,7 @@ def build(v):
         for n, init, note in v.get("settings", ()))
     implementation = f"""        <implementation>
             <output name_on_component="{HDMI}"></output>
-            <internal name_on_component="{SOURCE}"></internal>
+            <internal name_on_component="{source}"></internal>
         </implementation>"""
     status = "".join(f"""
             <status_message name="{n}">
@@ -344,17 +411,17 @@ def build(v):
     # Savant skips a universal PowerOff while another zone still uses the source; as resource
     # actions they were sent anyway, so switching one room away put the Fire TV to sleep under
     # another room watching it.
-    power = [action(*r) for r in v["res"] if r[0] in ("PowerOn", "PowerOff")]
-    res = [action(*r) for r in v["res"] if r[0] not in ("PowerOn", "PowerOff")]
-    cus = [action(n, c, note) for n, c, note in v["custom"]]
+    power = [action(*r, ipvar=ipvar) for r in v["res"] if r[0] in ("PowerOn", "PowerOff")]
+    res = [action(*r, ipvar=ipvar) for r in v["res"] if r[0] not in ("PowerOn", "PowerOff")]
+    cus = [action(n, c, note, ipvar=ipvar) for n, c, note in v["custom"]]
     if not any(r[0] == "LaunchApp" for r in v["res"]):
         cus.append(action("LaunchApp", "LAUNCH", "Open an app by alias or package name",
-                          arg=("App", f"Alias ({app_list}) or package name, e.g. com.netflix.ninja")))
+                          arg=("App", f"Alias ({app_list}) or package name, e.g. com.netflix.ninja"), ipvar=ipvar))
     cus.append(action("TypeText", "TEXT", "Type into the focused text box (e.g. a search field)",
-                      arg=("Text", "Text to type")))
-    cus += app_actions()
+                      arg=("Text", "Text to type"), ipvar=ipvar))
+    cus += app_actions(ipvar)
     cus.append(action("Connect", "POLL", "Runs at startup and every 10 s: subscribes to status, keeps the link alive",
-                      schedules=(0, 10000)))
+                      schedules=(0, 10000), ipvar=ipvar))
 
     xml = "\n".join([
         head + states,
@@ -373,7 +440,7 @@ def build(v):
         "</component>",
         "",
     ])
-    out = PKG / f"{MANUFACTURER}_{v['model']}.xml".lower()
+    out = PKG / f"{manufacturer}_{v['model']}.xml".lower()
     out.parent.mkdir(exist_ok=True)
     out.write_text(xml, encoding="utf-8")
     print(f"wrote {out.name}: {len(res)} service actions, {len(cus)} custom actions, {len(states_list)} states")

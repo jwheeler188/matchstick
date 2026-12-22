@@ -1,16 +1,12 @@
-// Draws the Sony Android TV (Matchstick) profile icon: a slim TV on a stand with a lit match
-// on its screen. Writes an .iconset, which iconutil turns into the .icns Blueprint imports.
-//   swift make_tv_icon.swift <out.iconset>
+// Draws the Android TV (Matchstick) profile icons: a slim TV on a stand with a lit match on its
+// screen (Sony), or with "box", a small streaming box with a lit match behind it (SHIELD).
+// Writes an .iconset, which iconutil turns into the .icns Blueprint imports.
+//   swift make_tv_icon.swift <out.iconset> [box]
 import AppKit
 
-func draw(_ px: Int) -> NSBitmapImageRep {
-    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8,
-                               samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                               colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-    NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-    let s = CGFloat(px) / 128.0              // drawn on a 128 x 128 grid
+let box = CommandLine.arguments.count > 2 && CommandLine.arguments[2] == "box"
 
+func drawTV(_ s: CGFloat) {
     // Stand: a low foot under the middle
     NSColor(calibratedWhite: 0.18, alpha: 1).setFill()
     NSBezierPath(roundedRect: NSRect(x: 44 * s, y: 18 * s, width: 40 * s, height: 5 * s),
@@ -25,11 +21,38 @@ func draw(_ px: Int) -> NSBitmapImageRep {
     NSGradient(starting: NSColor(calibratedRed: 0.05, green: 0.16, blue: 0.36, alpha: 1),
                ending: NSColor(calibratedRed: 0.10, green: 0.45, blue: 0.62, alpha: 1))!
         .draw(in: NSBezierPath(rect: screen), angle: 60)
+}
+
+func drawBox(_ s: CGFloat) {
+    // A low streaming box: feet, body with a light top edge, and a green status light
+    NSColor(calibratedWhite: 0.05, alpha: 1).setFill()
+    for x in [20.0, 96.0] {
+        NSBezierPath(rect: NSRect(x: CGFloat(x) * s, y: 16 * s, width: 12 * s, height: 5 * s)).fill()
+    }
+    let body = NSRect(x: 8 * s, y: 20 * s, width: 112 * s, height: 30 * s)
+    NSGradient(starting: NSColor(calibratedWhite: 0.10, alpha: 1),
+               ending: NSColor(calibratedWhite: 0.30, alpha: 1))!
+        .draw(in: NSBezierPath(roundedRect: body, xRadius: 5 * s, yRadius: 5 * s), angle: 90)
+    NSColor(calibratedRed: 0.35, green: 0.85, blue: 0.35, alpha: 1).setFill()
+    NSBezierPath(roundedRect: NSRect(x: 88 * s, y: 32 * s, width: 20 * s, height: 5 * s),
+                 xRadius: 2.5 * s, yRadius: 2.5 * s).fill()
+}
+
+func draw(_ px: Int) -> NSBitmapImageRep {
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8,
+                               samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                               colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    let s = CGFloat(px) / 128.0              // drawn on a 128 x 128 grid
+
+    if box { drawBox(s) } else { drawTV(s) }
 
     // The match: a wooden stick with a red head and a flame
     let tilt = NSAffineTransform()
-    tilt.translateX(by: 64 * s, yBy: 64 * s)
+    tilt.translateX(by: 64 * s, yBy: (box ? 76 : 64) * s)
     tilt.rotate(byDegrees: -18)
+    if box { tilt.scale(by: 1.25) }
     tilt.concat()
     NSColor(calibratedRed: 0.93, green: 0.80, blue: 0.55, alpha: 1).setFill()
     NSBezierPath(roundedRect: NSRect(x: -3 * s, y: -26 * s, width: 6 * s, height: 34 * s),

@@ -595,8 +595,8 @@ class Check:
               reopen + [("TEXT", "star trek", 4), ("CLEARTEXT", "", 4)],
               "Did 'star trek' appear and then get cleared?", keys=["KeyboardFocused", "LAST_ERROR"],
               auto=self.expect_on_screen("star trek", present=False))
-            S("sendtext", "Send text (what the Savant app sends)", "the box is replaced with 'dune' and submitted",
-              [("SENDTEXT", "dune", 8)], "Did it search for dune?", keys=["KeyboardFocused", "LAST_ERROR"],
+            S("sendtext", "Send text (what the Savant app sends)", "the box now holds 'dune' (in Google search, results for dune show)",
+              [("SENDTEXT", "dune", 8)], "Did 'dune' show in the box, or its results?", keys=["KeyboardFocused", "LAST_ERROR"],
               auto=self.expect_on_screen("dune"))
         S("cleartext_safety", "Clear text with no box", "Home stays put; nothing is deleted",
           [("HOME", "", 3), ("CLEARTEXT", "", 4)], "Did the home screen stay as it was?",
@@ -607,6 +607,18 @@ class Check:
           [("VOLUP", "", 2), ("VOLDOWN", "", 2), ("MUTE", "", 2), ("MUTE", "", 2)],
           "Did the volume change and mute? (fine if the TV ignores it)",
           auto=lambda ctx: "can't tell: only the TV knows (HDMI-CEC)")
+
+        # HDMI audio mode: Android's surround setting, put back as it was afterwards
+        ser = self.ip + ":5555"
+        before = self.adb.sh(ser, "settings get global encoded_surround_output").strip()
+        for mode, value in (("stereo", "1"), ("surround", "0")):
+            S("audio_" + mode, "HDMI audio: %s (Matchstick)" % mode,
+              "nothing on screen; an AVR shows %s for the next thing played"
+              % ("PCM" if value == "1" else "Dolby, if the video has it"),
+              [("AUDIO", mode, 4)], "Did everything stay normal (no error, sound still there)?",
+              keys=["AUDIO", "LAST_ERROR"], auto=self.expect_state("AUDIO", mode.upper()))
+        if before.isdigit():
+            self.adb.sh(ser, "settings put global encoded_surround_output %s" % before)
 
         # Power: Matchstick's sleep and wake keys, then the plain power key toggling
         S("power_off", "Power off (Matchstick)", "the device goes to sleep (the TV may turn off too)",

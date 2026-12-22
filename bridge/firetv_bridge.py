@@ -87,7 +87,7 @@ import struct
 import sys
 import time
 
-VERSION = "1.8.1"
+VERSION = "1.9.0-beta1"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_CONFIG = os.path.join(HERE, "config.json")
@@ -279,7 +279,7 @@ BUILTIN_APPS = {
     "max": "com.wbd.stream",
     "appletv": ["com.apple.atve.amazon.appletv", "com.apple.atve.androidtv.appletv"],
     "paramountplus": "com.cbs.ott",
-    "peacock": "com.peacocktv.peacockandroid",
+    "peacock": ["com.peacock.peacockfiretv", "com.peacocktv.peacockandroid"],
     "plex": "com.plexapp.android",
     "spotify": "com.spotify.tv.android",
     "pluto": "tv.pluto.android",
@@ -458,6 +458,14 @@ def text_for_input(text):
 
 # --------------------------------------------------------------------------- ADB
 
+def kill_quietly(proc):
+    """Kill a subprocess that may already have exited (asyncio raises when it has)."""
+    try:
+        proc.kill()
+    except ProcessLookupError:
+        pass
+
+
 class ADB:
     """Thin async wrapper around the adb client binary."""
 
@@ -470,7 +478,7 @@ class ADB:
         try:
             out, _ = await asyncio.wait_for(proc.communicate(), timeout)
         except asyncio.TimeoutError:
-            proc.kill()
+            kill_quietly(proc)
             await proc.wait()
             return 124, "timeout"
         return proc.returncode, out.decode(errors="ignore").strip()
@@ -763,6 +771,7 @@ class FireTV:
         self.info_fetched = False
         self.sdk = 0                    # Android API level (30+ = Fire OS 8 on a Fire TV)
         self.fireos = True              # False on Android TV (Google), from the manufacturer
+        self.remote_first = False       # Sony TVs: keys go to the remote's input device first
         self.packages = None            # installed package names, for aliases listing several
         self.sony = None                # SonyIP on a Sony TV (sony_ip_control)
         self.channel_watch = None       # Android TV: CHANNEL_WATCH_CMD process while it runs
@@ -899,6 +908,7 @@ class FireTV:
             props = dict(l.strip().split("=", 1) for l in (info or "").splitlines() if "=" in l)
             if props.get("ro.product.model"):
                 self.fireos = props.get("ro.product.manufacturer", "").lower() == "amazon"
+                self.remote_first = props.get("ro.product.manufacturer", "").lower() == "sony"
                 sdk = props.get("ro.build.version.sdk", "")
                 self.sdk = int(sdk) if sdk.isdigit() else 0
                 self.set("MODEL", props["ro.product.model"])
@@ -953,20 +963,20 @@ class FireTV:
                 if not self.fireos:
                     await self.start_channel_watch()
             else:
-                proc.kill()
+                kill_quietly(proc)
                 log.warning("%s key helper did not start: %s", self.ip, first.decode(errors="ignore").strip()[:120])
 
     async def stop_helper(self):
         if self.helper and self.helper.returncode is None:
-            self.helper.kill()
+            kill_quietly(self.helper)
             await self.helper.wait()
         self.helper = None
         if self.search_watch and self.search_watch.returncode is None:
-            self.search_watch.kill()
+            kill_quietly(self.search_watch)
             await self.search_watch.wait()
         self.search_watch = None
         if self.channel_watch and self.channel_watch.returncode is None:
-            self.channel_watch.kill()
+            kill_quietly(self.channel_watch)
             await self.channel_watch.wait()
         self.channel_watch = None
 
@@ -1146,10 +1156,12 @@ class FireTV:
     async def send_keys(self, names):
         """Press keys in order on the remote device when all are mapped, else one input keyevent.
         A failed method steps down (print, then sendevent) and the device is looked up again.
-        Android TV uses the remote device first: the helper and `input` wait for the app to take
-        each key, and the Sony tuner app can keep them waiting 20 s or more."""
+        Sony TVs use the remote device first: the helper and `input` wait for the app to take
+        each key, and the Sony tuner app can keep them waiting 20 s or more. Other Android TV
+        devices (NVIDIA SHIELD) use the helper first, like a Fire TV: their remote is a Bluetooth
+        device that comes and goes."""
         mapped = self.key_method and all(n in self.scancodes for n in names)
-        if (self.fireos or not mapped) and await self.helper_keys("k " + " ".join(str(KEYS[n]) for n in names)):
+        if not (self.remote_first and mapped) and await self.helper_keys("k " + " ".join(str(KEYS[n]) for n in names)):
             return
         while self.key_method and all(n in self.scancodes for n in names):
             out = await self.sh("{ %s; } 2>&1 | grep -q . && echo SENDFAIL" % self.key_command(names))
@@ -1207,7 +1219,7 @@ class FireTV:
                 self.shell.stdin.write(b"exit\n")
                 await asyncio.wait_for(self.shell.wait(), 2)
             except Exception:
-                self.shell.kill()
+                kill_quietly(self.shell)
         self.shell = None
 
     async def sh(self, cmd, timeout=8):
@@ -1253,10 +1265,7 @@ class FireTV:
     def shell_lost(self, e):
         log.warning("%s shell lost (%s)", self.ip, e.__class__.__name__)
         if self.shell:
-            try:
-                self.shell.kill()
-            except ProcessLookupError:
-                pass                    # it had already exited
+            kill_quietly(self.shell)
         self.shell = None
         self.set("ONLINE", "0")
         self.set("ADB", "OFFLINE")

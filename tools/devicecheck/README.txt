@@ -91,5 +91,6 @@ WHAT IT CHANGES
   copy (on port 5038), so any adb you already use is left alone.
 - On the device: a small key helper is copied to a temporary folder for the test and removed
   at the end. It types a few test searches (stargate, matrix, star trek, dune), which may show
-  in the device's recent searches. Nothing else is installed or changed.
+  in the device's recent searches. The surround sound setting is switched to stereo and back,
+  then left as it was. Nothing else is installed or changed.
 - Afterwards, turn Network debugging off again (Developer options) if you like.

@@ -21,6 +21,25 @@
   OS, such as the Fire TV Stick 4K Select. They don't use Android's ADB or key handling, so they
   need their own way to connect, send keys and launch apps. Researching that comes first.
 
+## 1.9.0-beta1 (unreleased): NVIDIA SHIELD test profiles
+
+Test release. The SHIELD profiles have been run against a simulated SHIELD (every action, through
+the real bridge), not yet a real one. Profiles are version 1.9.
+
+- New profiles **NVIDIA SHIELD TV (Matchstick)** and **(Matchstick Keyboard)**, with their own icon:
+  the Fire TV profiles' actions and states worded for a SHIELD, plus PLATFORM. A double press of
+  Home does nothing extra unless Double Home Action is set. Setup and a test list are in manual
+  section 15.
+- Android TV devices other than Sony press keys through the key helper first, like a Fire TV.
+  Writing to the remote's input device first was for Sony's tuner app, and a SHIELD's remote is a
+  Bluetooth device that comes and goes.
+- The peacock shortcut also opens the newer Fire TV app (com.peacock.peacockfiretv, seen on a Fire
+  TV Stick 4K Max).
+- Stopping the bridge no longer fails with ProcessLookupError when the key helper has just exited
+  (seen in a Savant Smart Host's log).
+- Device check kit: tests the HDMI audio modes (and puts the setting back), and expects text to be
+  typed without being submitted.
+
 ## 1.8.1 (unreleased): text entry without submit
 
 Bridge only; the profiles stay version 1.8 (only the SendText note and the Documentation tab

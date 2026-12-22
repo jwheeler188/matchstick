@@ -1,10 +1,11 @@
-# Matchstick 1.6: Fire TV and Sony TV control for Savant
+# Matchstick 1.9 beta: Fire TV, NVIDIA SHIELD and Sony TV control for Savant
 
 IP control of Amazon Fire TV devices from Savant: navigation, apps, power, Live TV and, with the
 Keyboard profile, the Savant Pro app's text entry and pairing. A small service on the Savant host
 speaks ADB to each Fire TV; the Blueprint profile talks to it over TCP.
 Since 1.6 it also controls Sony TVs with Android TV: inputs, power, volume, channels with channel
-feedback, apps and search (manual section 14).
+feedback, apps and search (manual section 14). 1.9 adds test profiles for the NVIDIA SHIELD
+(manual section 15); they need testing on real hardware.
 
 ```
 Savant (profile)  --TCP 2360-->  Matchstick on the Savant host  --ADB 5555-->  Fire TV
@@ -28,6 +29,8 @@ Savant (profile)  --TCP 2360-->  Matchstick on the Savant host  --ADB 5555-->  F
    - `amazon_fire tv (matchstick).xml`: standard Fire TV service and remote.
    - `amazon_fire tv (matchstick keyboard).xml`: Pro app text entry and pairing, TV button double
      press for Live TV. Set Brand to Display = Amazon Fire TV and a service alias (manual, section 7).
+   - `nvidia_shield tv (matchstick).xml` and `nvidia_shield tv (matchstick keyboard).xml`: the same
+     two for an NVIDIA SHIELD (test release).
 
 ## In this folder
 
@@ -44,7 +47,7 @@ Savant (profile)  --TCP 2360-->  Matchstick on the Savant host  --ADB 5555-->  F
 
 ## Development
 
-`profile/generate_profile.py` builds both profiles from the bridge's command list, and their
+`profile/generate_profile.py` builds the profiles from the bridge's command list, and their
 Documentation tab pages from `docs/MANUAL.md`: edit the generator or the manual and re-run it, not
 the XML or `.htm`. The profiles' version comes from `VERSION` in the bridge
 (major.minor); bump it for any profile change, or Blueprint won't update existing components. `keyhelper/build.sh` rebuilds `bridge/matchstick-keys.dex`
@@ -53,4 +56,4 @@ from `Keys.java` (needs a JDK and the Android SDK); the built file is shipped.
 ## Licence
 
 MIT: see [LICENSE](LICENSE). Matchstick is an independent project, not made or endorsed by
-Savant or Amazon. Savant, Fire TV and Amazon are trademarks of their owners.
+Savant, Amazon or NVIDIA. Savant, Fire TV, Amazon, NVIDIA and SHIELD are trademarks of their owners.

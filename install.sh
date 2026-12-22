@@ -145,10 +145,13 @@ cat <<EOF
 Next steps
   1. On each Fire TV: Settings > My Fire TV > Developer Options > ADB debugging ON
      (no Developer Options? Settings > My Fire TV > About > click the device name 7 times)
-  2. Pair each one:   $DEST/firetvctl pair <fire-tv-ip>
+     NVIDIA SHIELD: Settings > Device Preferences > Developer options > Network debugging ON
+     (no Developer options? Device Preferences > About > click Build 7 times)
+  2. Pair each one:   $DEST/firetvctl pair <its-ip>
      then choose "Always allow from this computer" and OK on the TV.
   3. In Blueprint, import a profile from profile/blueprint-import/ (its manual and icon come
      with it), then add "Amazon Fire TV (Matchstick)" or "(Matchstick Keyboard)",
      set its Device IP to this host and its "Fire TV IP Address" state variable to the Fire TV.
+     For a SHIELD use "NVIDIA SHIELD TV (Matchstick)" and its "SHIELD IP Address".
   Full instructions: docs/MANUAL.md
 EOF
